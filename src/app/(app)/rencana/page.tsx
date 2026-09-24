@@ -1,0 +1,150 @@
+import type { Metadata } from "next"
+
+import { BudgetSection } from "@/components/app/budget-section"
+import { CashCard, CashHeadline } from "@/components/app/cash-card"
+import { CategoryIcon } from "@/components/app/category-icon"
+import { EmptyState } from "@/components/app/empty-state"
+import { GoalDrawer } from "@/components/app/goal-forms"
+import { List, ListItem } from "@/components/app/list"
+import { PeriodSwitcher } from "@/components/app/period-switcher"
+import { Section } from "@/components/app/section"
+import { SegmentedControl } from "@/components/app/segmented-control"
+import { Progress } from "@/components/ui/progress"
+import { requireUser } from "@/lib/auth/session"
+import { daysUntil, parseMonth } from "@/lib/date"
+import { parsePeriod } from "@/lib/period"
+import { formatRupiah } from "@/lib/format"
+import {
+  getBudgets,
+  getCategories,
+  getGoals,
+  type GoalRow,
+} from "@/server/queries"
+
+export const metadata: Metadata = { title: "Rencana" }
+
+export default async function PlanPage({ searchParams }: PageProps<"/rencana">) {
+  const user = await requireUser()
+  const sp = await searchParams
+  const tab = sp.tab === "tabungan" ? "tabungan" : "anggaran"
+  const month = parseMonth(sp.m)
+
+  return (
+    <>
+      {/* Tanpa judul besar: tab bar sudah menandai halaman ini. */}
+      <h1 className="sr-only">Rencana</h1>
+      <main className="pt-safe flex flex-col gap-6 px-4 pb-24">
+        <SegmentedControl
+          className="mt-3"
+          label="Jenis rencana"
+          items={[
+            { value: "anggaran", label: "Anggaran", href: "/rencana" },
+            { value: "tabungan", label: "Tabungan", href: "/rencana?tab=tabungan" },
+          ]}
+          value={tab}
+        />
+
+        {tab === "anggaran" ? (
+          <BudgetTab userId={user.id} month={month} />
+        ) : (
+          <GoalsTab userId={user.id} />
+        )}
+      </main>
+    </>
+  )
+}
+
+async function BudgetTab({ userId, month }: { userId: string; month: string }) {
+  const [budgets, expenseCategories] = await Promise.all([
+    getBudgets(userId, month),
+    getCategories(userId, "expense"),
+  ])
+
+  return (
+    <BudgetSection
+      budgets={budgets}
+      expenseCategories={expenseCategories}
+      monthSwitcher={
+        <PeriodSwitcher
+          period={parsePeriod({ m: month })}
+          basePath="/rencana"
+          allowWeek={false}
+        />
+      }
+    />
+  )
+}
+
+async function GoalsTab({ userId }: { userId: string }) {
+  const goals = await getGoals(userId)
+  const totalSaved = goals.reduce((a, g) => a + g.saved, 0)
+
+  return (
+    <>
+      {goals.length > 0 && (
+        <CashCard>
+          <CashHeadline
+            label="Total tabungan"
+            value={totalSaved}
+            caption={`${goals.length} target aktif`}
+          />
+        </CashCard>
+      )}
+
+      {goals.length ? (
+        <Section title="Target">
+          <List>
+            {goals.map((g) => (
+              <GoalRowItem key={g.id} goal={g} />
+            ))}
+          </List>
+        </Section>
+      ) : (
+        <EmptyState
+          title="Belum ada target"
+          description="Buat target tabungan, misalnya dana darurat atau liburan, lalu pantau progresnya."
+        />
+      )}
+
+      <GoalDrawer />
+    </>
+  )
+}
+
+function GoalRowItem({ goal }: { goal: GoalRow }) {
+  const pct = goal.targetAmount ? (goal.saved / goal.targetAmount) * 100 : 0
+  const done = goal.saved >= goal.targetAmount
+  const days = goal.deadline ? daysUntil(goal.deadline) : null
+  const status = done
+    ? "Target tercapai"
+    : days === null
+      ? "Tanpa tenggat"
+      : days >= 0
+        ? `${days} hari lagi`
+        : "Lewat tenggat"
+
+  return (
+    <ListItem
+      href={`/tabungan/${goal.id}`}
+      leading={<CategoryIcon icon={goal.icon} color={goal.color} />}
+      contentClassName="py-3"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="truncate text-body">{goal.name}</p>
+          <p className="shrink-0 text-subhead text-muted-foreground tabular-nums">
+            {Math.min(Math.round(pct), 999)}%
+          </p>
+        </div>
+        <Progress
+          value={Math.min(pct, 100)}
+          className="my-2 h-1.5 *:data-[slot=progress-indicator]:rounded-full *:data-[slot=progress-indicator]:bg-(--bar)"
+          style={{ "--bar": "var(--foreground)" } as React.CSSProperties}
+        />
+        <p className="truncate text-footnote text-muted-foreground tabular-nums">
+          {formatRupiah(goal.saved)} dari {formatRupiah(goal.targetAmount)} · {status}
+        </p>
+      </div>
+    </ListItem>
+  )
+}

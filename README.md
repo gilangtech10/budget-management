@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dompetku — Pengelola Keuangan Pribadi
 
-## Getting Started
+Aplikasi pencatat keuangan pribadi bergaya aplikasi mobile (mobile-first), dibangun dengan
+**Next.js 16**, **shadcn/ui**, **Tailwind CSS v4**, **Drizzle ORM**, dan **PostgreSQL**.
 
-First, run the development server:
+## Fitur
+
+- **Akun & login** — register/login email + password (bcrypt), session di database via cookie httpOnly.
+- **Beranda** — total saldo (bisa disembunyikan), arus kas bulan ini, aksi cepat, dompet, anggaran, transaksi terakhir.
+- **Transaksi** — pemasukan, pengeluaran, dan transfer antar dompet; filter per bulan & jenis.
+- **Dompet** — Tunai, Bank, E-Wallet, dll. Saldo dihitung otomatis dari saldo awal + transaksi.
+- **Statistik** — donut chart per kategori dan tren pemasukan vs pengeluaran 6 bulan.
+- **Anggaran** — batas pengeluaran bulanan per kategori dengan indikator (aman / hampir habis / lewat).
+- **Target tabungan** — target, tenggat, setor/tarik dana, saran setoran per bulan.
+- **Kategori** — kustom ikon & warna.
+- **Tema** terang/gelap/sistem, bisa di-install sebagai PWA ("Add to Home Screen").
+
+## Menjalankan secara lokal
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env        # lalu isi password PostgreSQL di DATABASE_URL
+npm run db:setup            # membuat database + menjalankan migrasi
+npm run dev                 # buka http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Untuk mencoba di HP, jalankan `npm run dev -- -H 0.0.0.0` lalu buka `http://<IP-laptop>:3000`
+dari HP yang terhubung ke Wi-Fi yang sama.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Script
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | Keterangan |
+| --- | --- |
+| `npm run dev` | Server development |
+| `npm run build` / `npm start` | Build & jalankan production |
+| `npm run typecheck` / `npm run lint` | Pemeriksaan tipe & lint |
+| `npm run db:create` | Membuat database dari `DATABASE_URL` bila belum ada |
+| `npm run db:generate` | Membuat file migrasi baru setelah mengubah `src/db/schema.ts` |
+| `npm run db:migrate` | Menjalankan migrasi |
+| `npm run db:studio` | Membuka Drizzle Studio untuk melihat data |
 
-## Learn More
+## Struktur
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+  actions/      Server actions (auth, transaksi, dompet, kategori, anggaran, tabungan)
+  app/
+    (auth)/     Halaman login & register
+    (app)/      Halaman yang butuh login (beranda, transaksi, statistik, rencana, dll.)
+  components/
+    app/        Komponen aplikasi (bottom nav, form, chart, drawer, dll.)
+    ui/         Komponen shadcn/ui
+  db/           Schema Drizzle, koneksi, data default
+  lib/          Utilitas (format Rupiah, tanggal, ikon, session)
+  server/       Query data & pengecekan kepemilikan
+  proxy.ts      Redirect ke /login bila belum ada cookie session
+drizzle/        File migrasi SQL
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nominal disimpan sebagai bilangan bulat Rupiah (`bigint`), tanggal transaksi memakai zona waktu WIB.
