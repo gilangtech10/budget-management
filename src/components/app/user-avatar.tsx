@@ -26,13 +26,26 @@ export function AppMark({ className }: { className?: string }) {
   )
 }
 
-/** Avatar inisial bergaya grafit, senada dengan kartu saldo di Beranda. */
+const AVATAR_URL = "https://api.dicebear.com/10.x/avataaars-neutral/svg"
+
+/** URL avatar DiceBear; `seed` yang sama selalu menghasilkan wajah yang sama. */
+export function avatarUrl(seed: string) {
+  return `${AVATAR_URL}?${new URLSearchParams({ seed })}`
+}
+
+/**
+ * Avatar ilustrasi (DiceBear "avataaars-neutral") di atas lingkaran grafit. Inisial
+ * tetap dirender di belakangnya sebagai cadangan bila gambar gagal dimuat.
+ */
 export function UserAvatar({
   name,
+  seed,
   size = "md",
   className,
 }: {
   name: string
+  /** Kunci avatar, sebaiknya id user agar tidak berubah saat nama diganti. */
+  seed: string
   size?: keyof typeof SIZES
   className?: string
 }) {
@@ -48,13 +61,22 @@ export function UserAvatar({
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full font-semibold",
+        "relative flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold",
         GRAPHITE,
         SIZES[size],
         className
       )}
     >
       {initials}
+      {/* SVG eksternal: next/image butuh dangerouslyAllowSVG, jadi pakai <img> biasa. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={avatarUrl(seed)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 size-full object-cover"
+      />
     </span>
   )
 }

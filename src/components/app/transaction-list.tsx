@@ -12,10 +12,13 @@ import type { TransactionRow } from "@/server/queries"
 export function TransactionItem({
   tx,
   showDate = false,
+  walletId,
 }: {
   tx: TransactionRow
   /** Tambahkan hari ("Hari ini", "Kemarin") di subjudul, untuk daftar tanpa grup tanggal. */
   showDate?: boolean
+  /** Sudut pandang dompet: transfer masuk bertanda +, keluar bertanda −. */
+  walletId?: string
 }) {
   const isTransfer = tx.type === "transfer"
   const title = isTransfer
@@ -25,7 +28,11 @@ export function TransactionItem({
     ? `${tx.walletName} → ${tx.toWalletName}`
     : tx.note || tx.walletName
   const subtitle = showDate ? `${detail} · ${formatDayLabel(tx.date)}` : detail
-  const signed = tx.type === "expense" ? -tx.amount : tx.amount
+  const incoming =
+    tx.type === "income" || (isTransfer && walletId === tx.toWalletId)
+  const outgoing =
+    tx.type === "expense" || (isTransfer && walletId === tx.walletId)
+  const signed = outgoing ? -tx.amount : tx.amount
 
   return (
     <ListItem
@@ -45,10 +52,10 @@ export function TransactionItem({
       </div>
       <Money
         value={signed}
-        sign={tx.type === "income"}
+        sign={incoming}
         className={cn(
           "shrink-0 text-callout font-semibold",
-          tx.type === "income" && "text-income"
+          incoming && "text-income"
         )}
       />
     </ListItem>
@@ -58,8 +65,10 @@ export function TransactionItem({
 /** Daftar transaksi yang dikelompokkan per tanggal. */
 export function TransactionList({
   transactions,
+  walletId,
 }: {
   transactions: TransactionRow[]
+  walletId?: string
 }) {
   const groups = new Map<string, TransactionRow[]>()
   for (const tx of transactions) {
@@ -74,7 +83,7 @@ export function TransactionList({
         <Section key={date} title={formatDayLabel(date)}>
           <List className="rounded-3xl">
             {items.map((tx) => (
-              <TransactionItem key={tx.id} tx={tx} />
+              <TransactionItem key={tx.id} tx={tx} walletId={walletId} />
             ))}
           </List>
         </Section>

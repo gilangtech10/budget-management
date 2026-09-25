@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 import { z } from "zod"
 
 import { db } from "@/db"
-import { transactions } from "@/db/schema"
+import { recurringTransactions, transactions } from "@/db/schema"
 import {
   amountSchema,
   isoDateSchema,
@@ -15,6 +15,7 @@ import {
   type ActionState,
 } from "@/lib/action-state"
 import { requireUser } from "@/lib/auth/session"
+import { nextOccurrence } from "@/lib/recurrence"
 import { isUuid, ownsCategory, ownsWallets } from "@/server/ownership"
 
 const transactionSchema = z
@@ -82,6 +83,10 @@ async function parseTransaction(userId: string, formData: FormData) {
   }
 }
 
+const repeatSchema = z
+  .enum(["none", "weekly", "monthly", "yearly"])
+  .catch("none")
+
 export async function createTransaction(
   _prev: ActionState,
   formData: FormData
@@ -89,8 +94,36 @@ export async function createTransaction(
   const user = await requireUser()
   const result = await parseTransaction(user.id, formData)
   if (result.error) return result.error
+  const repeat = repeatSchema.parse(formData.get("repeat"))
+  const values = { ...result.values, userId: user.id }
 
-  await db.insert(transactions).values({ ...result.values, userId: user.id })
+  if (repeat === "none") {
+    await db.insert(transactions).values(values)
+  } else {
+    // Transaksi pertama dicatat sekarang; sisanya dibuat oleh syncRecurring.
+    await db.transaction(async (tx) => {
+      const [rule] = await tx
+        .insert(recurringTransactions)
+        .values({
+          userId: user.id,
+          type: values.type,
+          amount: values.amount,
+          categoryId: values.categoryId,
+          walletId: values.walletId,
+          toWalletId: values.toWalletId,
+          note: values.note,
+          frequency: repeat,
+          startDate: values.date,
+          nextDate: nextOccurrence(
+            values.date,
+            repeat,
+            Number(values.date.slice(8, 10))
+          ),
+        })
+        .returning({ id: recurringTransactions.id })
+      await tx.insert(transactions).values({ ...values, recurringId: rule.id })
+    })
+  }
 
   revalidatePath("/", "layout")
   redirect(`/transaksi?m=${result.values.date.slice(0, 7)}`)

@@ -33,7 +33,7 @@ export default async function HomePage() {
   ])
 
   const total = wallets.reduce((acc, w) => acc + w.balance, 0)
-  const topBudgets = [...budgets]
+  const topBudgets = [...budgets.categories]
     .sort(
       (a, b) =>
         budgetStatus(b.spent, b.amount).pct - budgetStatus(a.spent, a.amount).pct
@@ -48,7 +48,7 @@ export default async function HomePage() {
         mark={<AppMark />}
         accessory={
           <Link href="/profil" aria-label="Profil" className="tap">
-            <UserAvatar name={user.name} />
+            <UserAvatar name={user.name} seed={user.id} />
           </Link>
         }
       />
@@ -66,7 +66,7 @@ export default async function HomePage() {
             {wallets.map((w) => (
               <Link
                 key={w.id}
-                href="/dompet"
+                href={`/dompet/${w.id}`}
                 className="flex w-40 shrink-0 snap-start flex-col justify-between gap-7 rounded-3xl bg-card p-4 transition-transform active:scale-[0.97]"
               >
                 <WalletAvatar name={w.name} logo={w.logo} className="justify-start" />

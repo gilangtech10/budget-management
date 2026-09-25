@@ -31,6 +31,26 @@ export const amountSchema = z
       .max(1_000_000_000_000_000, "Nominal terlalu besar")
   )
 
+/** Nominal yang boleh 0 atau negatif ("-1.500.000"), mis. saldo dompet. */
+export const signedAmountSchema = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const raw = (v ?? "").trim()
+    const n = Number(raw.replace(/[^\d]/g, "") || 0)
+    return raw.startsWith("-") ? -n : n
+  })
+  .pipe(z.number().int().max(1_000_000_000_000_000, "Nominal terlalu besar"))
+
+/** Username untuk login: huruf kecil, angka, titik, garis bawah. */
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "Username minimal 3 karakter")
+  .max(30, "Username maksimal 30 karakter")
+  .regex(/^[a-z0-9_.]+$/, "Hanya huruf, angka, titik (.), dan garis bawah (_)")
+
 export const optionalText = (max: number) =>
   z
     .string()

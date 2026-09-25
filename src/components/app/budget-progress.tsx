@@ -48,6 +48,16 @@ export function BudgetProgress({ budget }: { budget: BudgetRow }) {
         </span>
         <span>{Math.round(pct)}%</span>
       </div>
+      {(budget.carry > 0 || budget.isMonthOnly) && (
+        <p className="mt-0.5 text-caption-1 text-muted-foreground tabular-nums">
+          {[
+            budget.carry > 0 && `Termasuk sisa bulan lalu ${formatRupiah(budget.carry)}`,
+            budget.isMonthOnly && "Khusus bulan ini",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
     </div>
   )
 }

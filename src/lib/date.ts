@@ -1,10 +1,13 @@
 export const APP_TIME_ZONE = "Asia/Jakarta"
 
+/** Tanggal (zona WIB) dari sebuah waktu, format YYYY-MM-DD. */
+export function toISODate(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(date)
+}
+
 /** Tanggal hari ini (zona WIB) dalam format YYYY-MM-DD. */
 export function todayISO() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE }).format(
-    new Date()
-  )
+  return toISODate(new Date())
 }
 
 /** Bulan berjalan dalam format YYYY-MM. */

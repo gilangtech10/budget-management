@@ -42,15 +42,17 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             )}
             <Row>
               <Input
-                id="email"
-                name="email"
-                type="email"
+                id="username"
+                name="username"
                 variant="plain"
-                inputMode="email"
-                autoComplete="email"
-                placeholder="Email"
-                aria-label="Email"
-                aria-invalid={!!errors.email}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={30}
+                placeholder="Username"
+                aria-label="Username"
+                aria-invalid={!!errors.username}
                 required
               />
             </Row>
@@ -76,7 +78,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </Row>
           </List>
           <FieldMessage errors={errors.name} />
-          <FieldMessage errors={errors.email} />
+          <FieldMessage errors={errors.username} />
           <FieldMessage errors={errors.password} />
           {state.error && !state.fieldErrors && (
             <FieldMessage errors={[state.error]} />

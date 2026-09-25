@@ -21,9 +21,10 @@ import { PageHeader } from "@/components/app/page-header"
 import { SegmentedControl } from "@/components/app/segmented-control"
 import { WalletAvatar } from "@/components/app/wallet-avatar"
 import { Input } from "@/components/ui/input"
-import type { Category, TransactionType } from "@/db/schema"
+import type { Category, RecurringFrequency, TransactionType } from "@/db/schema"
 import { useFormAction } from "@/hooks/use-form-action"
 import { formatRupiah } from "@/lib/format"
+import { FREQUENCIES, frequencyLabel } from "@/lib/recurrence"
 import type { TransactionRow, WalletWithBalance } from "@/server/queries"
 
 const FORM_ID = "transaction-form"
@@ -34,7 +35,8 @@ const TYPE_ITEMS: { value: TransactionType; label: string }[] = [
   { value: "transfer", label: "Transfer" },
 ]
 
-type Picker = "category" | "wallet" | "toWallet" | null
+type Picker = "category" | "wallet" | "toWallet" | "repeat" | null
+type Repeat = RecurringFrequency | "none"
 
 export function TransactionForm({
   transaction,
@@ -67,6 +69,7 @@ export function TransactionForm({
     transaction?.toWalletId ?? wallets.find((w) => w.id !== walletId)?.id ?? ""
   )
   const [picker, setPicker] = useState<Picker>(null)
+  const [repeat, setRepeat] = useState<Repeat>("none")
 
   const isTransfer = type === "transfer"
   const visibleCategories = categories.filter((c) => c.type === type)
@@ -114,6 +117,7 @@ export function TransactionForm({
         <input type="hidden" name="categoryId" value={isTransfer ? "" : categoryId} />
         <input type="hidden" name="walletId" value={walletId} />
         <input type="hidden" name="toWalletId" value={isTransfer ? toWalletId : ""} />
+        {!isEdit && <input type="hidden" name="repeat" value={repeat} />}
 
         <SegmentedControl
           label="Jenis transaksi"
@@ -221,9 +225,29 @@ export function TransactionForm({
                 className="text-right"
               />
             </FormRow>
+            {!isEdit && (
+              <PickerRow
+                label="Ulangi"
+                onClick={() => setPicker("repeat")}
+                value={repeat === "none" ? "Tidak" : frequencyLabel(repeat)}
+              />
+            )}
           </List>
           <FieldMessage errors={errors.date} />
           <FieldMessage errors={errors.note} />
+          {repeat !== "none" && (
+            <p className="px-4 pt-1.5 text-footnote text-muted-foreground">
+              Transaksi berikutnya dicatat otomatis. Kelola di Profil › Transaksi Berulang.
+            </p>
+          )}
+          {transaction?.recurringId && (
+            <p className="px-4 pt-1.5 text-footnote text-muted-foreground">
+              Dibuat dari transaksi berulang. Perubahan hanya untuk transaksi ini.{" "}
+              <Link href="/berulang" className="text-primary">
+                Kelola pengulangan
+              </Link>
+            </p>
+          )}
         </div>
 
         {transaction && (
@@ -261,6 +285,27 @@ export function TransactionForm({
             <ListItem href="/kategori" title="Kelola Kategori" chevron={false} />
           </List>
         </div>
+      </FormDrawer>
+
+      {/* Sheet pemilih pengulangan */}
+      <FormDrawer
+        open={picker === "repeat"}
+        onOpenChange={(o) => !o && setPicker(null)}
+        title="Ulangi"
+      >
+        <List>
+          {[{ value: "none" as const, label: "Tidak" }, ...FREQUENCIES].map((f) => (
+            <OptionRow
+              key={f.value}
+              selected={repeat === f.value}
+              onSelect={() => {
+                setRepeat(f.value)
+                setPicker(null)
+              }}
+              title={f.label}
+            />
+          ))}
+        </List>
       </FormDrawer>
 
       {/* Sheet pemilih dompet (asal / tujuan) */}
@@ -336,7 +381,7 @@ function OptionRow({
   selected: boolean
   disabled?: boolean
   onSelect: () => void
-  leading: React.ReactNode
+  leading?: React.ReactNode
   title: string
   subtitle?: string
 }) {

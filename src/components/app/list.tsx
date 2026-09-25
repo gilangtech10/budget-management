@@ -30,6 +30,8 @@ type ListItemProps = Omit<React.ComponentProps<"button">, "title"> & {
    * dari server component (onClick baru ditambahkan di klien).
    */
   pressable?: boolean
+  /** `href` berupa unduhan (route handler), dirender sebagai <a download>. */
+  download?: boolean
   /** Konten kustom menggantikan blok judul/subjudul. */
   children?: React.ReactNode
   contentClassName?: string
@@ -48,6 +50,7 @@ export function ListItem({
   chevron,
   destructive,
   pressable,
+  download,
   children,
   className,
   contentClassName,
@@ -104,6 +107,13 @@ export function ListItem({
     </>
   )
 
+  if (href && download) {
+    return (
+      <a href={href} download className={rowClass}>
+        {content}
+      </a>
+    )
+  }
   if (href) {
     return (
       <Link href={href} className={rowClass}>

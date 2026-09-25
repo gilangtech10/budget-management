@@ -5,14 +5,23 @@ Aplikasi pencatat keuangan pribadi bergaya aplikasi mobile (mobile-first), diban
 
 ## Fitur
 
-- **Akun & login** — register/login email + password (bcrypt), session di database via cookie httpOnly.
+- **Akun & login** — register/login username + password (bcrypt), session di database via cookie httpOnly.
+  Ubah nama/username, ganti password (perangkat lain otomatis keluar), dan hapus akun.
 - **Beranda** — total saldo (bisa disembunyikan), arus kas bulan ini, aksi cepat, dompet, anggaran, transaksi terakhir.
-- **Transaksi** — pemasukan, pengeluaran, dan transfer antar dompet; filter per bulan & jenis.
+- **Transaksi** — pemasukan, pengeluaran, dan transfer antar dompet; filter per periode, jenis, dompet,
+  kategori, serta pencarian catatan/kategori.
+- **Transaksi berulang** — gaji, tagihan, langganan: pilih "Ulangi" (mingguan/bulanan/tahunan) saat mencatat;
+  transaksi berikutnya dibuat otomatis saat jatuh tempo.
 - **Dompet** — Tunai, Bank, E-Wallet, dll. Saldo dihitung otomatis dari saldo awal + transaksi.
+  Halaman detail per dompet berisi mutasi & arus masuk/keluar, plus **penyesuaian saldo** agar sama dengan saldo asli.
 - **Statistik** — donut chart per kategori dan tren pemasukan vs pengeluaran 6 bulan.
-- **Anggaran** — batas pengeluaran bulanan per kategori dengan indikator (aman / hampir habis / lewat).
+- **Anggaran** — batas pengeluaran bulanan per kategori dan/atau total, bisa berlaku setiap bulan atau khusus
+  satu bulan, dengan opsi membawa sisa ke bulan berikutnya.
 - **Target tabungan** — target, tenggat, setor/tarik dana, saran setoran per bulan.
+- **Utang & piutang** — catat pinjaman ke/dari orang lain, jatuh tempo, dan cicilan pembayaran sampai lunas
+  (terpisah dari saldo dompet).
 - **Kategori** — kustom ikon & warna.
+- **Ekspor CSV** — transaksi sesuai filter di halaman Transaksi, atau semuanya dari Profil.
 - **Tema** terang/gelap/sistem, bisa di-install sebagai PWA ("Add to Home Screen").
 
 ## Menjalankan secara lokal

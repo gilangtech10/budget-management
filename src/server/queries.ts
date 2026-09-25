@@ -1,20 +1,23 @@
 import "server-only"
 
-import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, ilike, lt, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import { db } from "@/db"
 import {
   budgets,
   categories,
+  debtPayments,
+  debts,
   goalEntries,
   goals,
+  recurringTransactions,
   transactions,
   wallets,
   type CategoryType,
   type TransactionType,
 } from "@/db/schema"
-import { monthRange } from "@/lib/date"
+import { monthRange, shiftMonth, toISODate } from "@/lib/date"
 import { shiftPeriod, type Period } from "@/lib/period"
 
 /** Rentang tanggal [start, end) dalam format YYYY-MM-DD. */
@@ -64,6 +67,46 @@ export async function getWallets(userId: string) {
 
 export type WalletWithBalance = Awaited<ReturnType<typeof getWallets>>[number]
 
+export async function getWallet(userId: string, id: string) {
+  const all = await getWallets(userId)
+  return all.find((w) => w.id === id) ?? null
+}
+
+/** Uang masuk & keluar sebuah dompet dalam rentang, termasuk transfer. */
+export async function getWalletFlow(
+  userId: string,
+  walletId: string,
+  { start, end }: DateRange
+) {
+  const [row] = await db
+    .select({
+      inflow: sumAsNumber(
+        sql`case
+          when ${transactions.type} = 'income' and ${transactions.walletId} = ${walletId} then ${transactions.amount}
+          when ${transactions.type} = 'transfer' and ${transactions.toWalletId} = ${walletId} then ${transactions.amount}
+          else 0 end`
+      ),
+      outflow: sumAsNumber(
+        sql`case
+          when ${transactions.type} in ('expense', 'transfer') and ${transactions.walletId} = ${walletId} then ${transactions.amount}
+          else 0 end`
+      ),
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        or(
+          eq(transactions.walletId, walletId),
+          eq(transactions.toWalletId, walletId)
+        ),
+        gte(transactions.date, start),
+        lt(transactions.date, end)
+      )
+    )
+  return { inflow: row.inflow, outflow: row.outflow }
+}
+
 /* ------------------------------------------------------------------ */
 /* Kategori                                                            */
 /* ------------------------------------------------------------------ */
@@ -98,6 +141,7 @@ function transactionSelect() {
       categoryId: transactions.categoryId,
       walletId: transactions.walletId,
       toWalletId: transactions.toWalletId,
+      recurringId: transactions.recurringId,
       categoryName: categories.name,
       categoryIcon: categories.icon,
       categoryColor: categories.color,
@@ -114,20 +158,44 @@ export type TransactionRow = Awaited<
   ReturnType<ReturnType<typeof transactionSelect>["execute"]>
 >[number]
 
+/** Filter daftar transaksi; semua opsional. */
+export type TransactionFilter = {
+  range?: DateRange
+  type?: TransactionType
+  /** Dompet asal maupun tujuan (transfer). */
+  walletId?: string
+  categoryId?: string
+  /** Dicari di catatan dan nama kategori. */
+  search?: string
+}
+
+/** Kondisi WHERE untuk TransactionFilter. Query harus join ke `categories`. */
+function transactionConditions(userId: string, f: TransactionFilter) {
+  const pattern = f.search ? `%${f.search.replace(/[\\%_]/g, "\\$&")}%` : null
+  return and(
+    eq(transactions.userId, userId),
+    f.range ? gte(transactions.date, f.range.start) : undefined,
+    f.range ? lt(transactions.date, f.range.end) : undefined,
+    f.type ? eq(transactions.type, f.type) : undefined,
+    f.walletId
+      ? or(
+          eq(transactions.walletId, f.walletId),
+          eq(transactions.toWalletId, f.walletId)
+        )
+      : undefined,
+    f.categoryId ? eq(transactions.categoryId, f.categoryId) : undefined,
+    pattern
+      ? or(ilike(transactions.note, pattern), ilike(categories.name, pattern))
+      : undefined
+  )
+}
+
 export async function getTransactions(
   userId: string,
-  opts: { range?: DateRange; type?: TransactionType; limit?: number } = {}
+  opts: TransactionFilter & { limit?: number } = {}
 ) {
-  const range = opts.range ?? null
   const query = transactionSelect()
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        range ? gte(transactions.date, range.start) : undefined,
-        range ? lt(transactions.date, range.end) : undefined,
-        opts.type ? eq(transactions.type, opts.type) : undefined
-      )
-    )
+    .where(transactionConditions(userId, opts))
     .orderBy(desc(transactions.date), desc(transactions.createdAt))
 
   return opts.limit ? query.limit(opts.limit) : query
@@ -148,7 +216,11 @@ export function getMonthSummary(userId: string, month: string) {
   return getSummary(userId, monthRange(month))
 }
 
-export async function getSummary(userId: string, { start, end }: DateRange) {
+export async function getSummary(
+  userId: string,
+  range: DateRange,
+  filter: Omit<TransactionFilter, "range"> = {}
+) {
   const [row] = await db
     .select({
       income: sumAsNumber(
@@ -159,13 +231,8 @@ export async function getSummary(userId: string, { start, end }: DateRange) {
       ),
     })
     .from(transactions)
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        gte(transactions.date, start),
-        lt(transactions.date, end)
-      )
-    )
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(transactionConditions(userId, { ...filter, range }))
   return { income: row.income, expense: row.expense }
 }
 
@@ -250,45 +317,213 @@ export async function getTrend(userId: string, period: Period, count = 6) {
 /* Anggaran                                                            */
 /* ------------------------------------------------------------------ */
 
+// Batas mundur perhitungan sisa anggaran yang dibawa (rollover).
+const ROLLOVER_LOOKBACK_MONTHS = 12
+const TOTAL_KEY = "total"
+
+/**
+ * Anggaran yang berlaku di `month`: anggaran khusus bulan itu bila ada,
+ * selain itu anggaran setiap bulan. Bila `rollover` aktif, sisa bulan
+ * sebelumnya (hanya yang positif) ditambahkan secara kumulatif.
+ */
 export async function getBudgets(userId: string, month: string) {
-  const { start, end } = monthRange(month)
-  const spent = db
-    .select({
-      categoryId: transactions.categoryId,
-      total: sql<number>`sum(${transactions.amount})`.as("total"),
-    })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        eq(transactions.type, "expense"),
-        gte(transactions.date, start),
-        lt(transactions.date, end)
+  const firstMonth = shiftMonth(month, -ROLLOVER_LOOKBACK_MONTHS)
+  const monthExpr = sql<string>`to_char(${transactions.date}, 'YYYY-MM')`
+
+  const [rows, spentRows] = await Promise.all([
+    db
+      .select({
+        id: budgets.id,
+        categoryId: budgets.categoryId,
+        month: budgets.month,
+        amount: budgets.amount,
+        rollover: budgets.rollover,
+        createdAt: budgets.createdAt,
+        name: categories.name,
+        icon: categories.icon,
+        color: categories.color,
+      })
+      .from(budgets)
+      .leftJoin(categories, eq(categories.id, budgets.categoryId))
+      .where(eq(budgets.userId, userId))
+      .orderBy(asc(budgets.createdAt)),
+    db
+      .select({
+        categoryId: transactions.categoryId,
+        month: monthExpr,
+        total: sumAsNumber(sql`${transactions.amount}`),
+      })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.type, "expense"),
+          gte(transactions.date, `${firstMonth}-01`),
+          lt(transactions.date, monthRange(month).end)
+        )
       )
-    )
-    .groupBy(transactions.categoryId)
-    .as("spent")
+      .groupBy(transactions.categoryId, monthExpr),
+  ])
 
-  const rows = await db
-    .select({
-      id: budgets.id,
-      amount: budgets.amount,
-      categoryId: categories.id,
-      name: categories.name,
-      icon: categories.icon,
-      color: categories.color,
-      spent: sql<number>`coalesce(${spent.total}, 0)`.mapWith(Number),
+  // Terpakai per "kategori|bulan", plus "total|bulan" untuk anggaran total.
+  const spent = new Map<string, number>()
+  const addSpent = (key: string, value: number) =>
+    spent.set(key, (spent.get(key) ?? 0) + value)
+  for (const r of spentRows) {
+    addSpent(`${r.categoryId ?? "none"}|${r.month}`, r.total)
+    addSpent(`${TOTAL_KEY}|${r.month}`, r.total)
+  }
+
+  // Kelompokkan per kategori (atau total), urut sesuai pertama dibuat.
+  const groups = new Map<string, typeof rows>()
+  for (const r of rows) {
+    const key = r.categoryId ?? TOTAL_KEY
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+
+  const result = []
+  for (const [key, group] of groups) {
+    const everyMonth = group.find((r) => r.month === null)
+    const effective = (m: string) =>
+      group.find((r) => r.month === m) ?? everyMonth ?? null
+
+    const current = effective(month)
+    if (!current) continue
+
+    // Sisa dihitung sejak anggaran kategori ini pertama kali ada.
+    const since = group
+      .map((r) => r.month ?? toISODate(r.createdAt).slice(0, 7))
+      .reduce((a, b) => (a < b ? a : b))
+    let carry = 0
+    for (
+      let m = since > firstMonth ? since : firstMonth;
+      m < month;
+      m = shiftMonth(m, 1)
+    ) {
+      const row = effective(m)
+      if (!row) {
+        carry = 0
+        continue
+      }
+      const available = row.amount + (row.rollover ? carry : 0)
+      carry = Math.max(0, available - (spent.get(`${key}|${m}`) ?? 0))
+    }
+    if (!current.rollover) carry = 0
+
+    result.push({
+      /** Baris yang berlaku bulan ini (khusus bulan ini atau setiap bulan). */
+      id: current.id,
+      categoryId: current.categoryId,
+      name: current.name ?? "Semua pengeluaran",
+      icon: current.icon ?? "coins",
+      color: current.color ?? "#1c1c1e",
+      /** Batas yang ditetapkan, sebelum ditambah sisa bulan lalu. */
+      baseAmount: current.amount,
+      carry,
+      /** Total tersedia bulan ini = baseAmount + carry. */
+      amount: current.amount + carry,
+      rollover: current.rollover,
+      /** Berlaku khusus bulan ini saja. */
+      isMonthOnly: current.month !== null,
+      /** Ada anggaran setiap bulan di balik anggaran khusus bulan ini. */
+      hasEveryMonth: Boolean(everyMonth),
+      spent: spent.get(`${key}|${month}`) ?? 0,
     })
-    .from(budgets)
-    .innerJoin(categories, eq(categories.id, budgets.categoryId))
-    .leftJoin(spent, eq(spent.categoryId, budgets.categoryId))
-    .where(eq(budgets.userId, userId))
-    .orderBy(asc(budgets.createdAt))
+  }
 
-  return rows
+  return {
+    total: result.find((b) => b.categoryId === null) ?? null,
+    categories: result.filter((b) => b.categoryId !== null),
+  }
 }
 
-export type BudgetRow = Awaited<ReturnType<typeof getBudgets>>[number]
+export type BudgetRow = Awaited<
+  ReturnType<typeof getBudgets>
+>["categories"][number]
+
+/* ------------------------------------------------------------------ */
+/* Transaksi berulang                                                  */
+/* ------------------------------------------------------------------ */
+
+export async function getRecurring(userId: string) {
+  return db
+    .select({
+      id: recurringTransactions.id,
+      type: recurringTransactions.type,
+      amount: recurringTransactions.amount,
+      note: recurringTransactions.note,
+      frequency: recurringTransactions.frequency,
+      startDate: recurringTransactions.startDate,
+      nextDate: recurringTransactions.nextDate,
+      categoryName: categories.name,
+      categoryIcon: categories.icon,
+      categoryColor: categories.color,
+      walletName: wallets.name,
+      toWalletName: toWallets.name,
+    })
+    .from(recurringTransactions)
+    .innerJoin(wallets, eq(wallets.id, recurringTransactions.walletId))
+    .leftJoin(toWallets, eq(toWallets.id, recurringTransactions.toWalletId))
+    .leftJoin(categories, eq(categories.id, recurringTransactions.categoryId))
+    .where(eq(recurringTransactions.userId, userId))
+    .orderBy(asc(recurringTransactions.nextDate))
+}
+
+export type RecurringRow = Awaited<ReturnType<typeof getRecurring>>[number]
+
+/* ------------------------------------------------------------------ */
+/* Utang & piutang                                                     */
+/* ------------------------------------------------------------------ */
+
+const paidExpr = sumAsNumber(sql`${debtPayments.amount}`)
+
+function debtSelect() {
+  return db
+    .select({
+      id: debts.id,
+      kind: debts.kind,
+      person: debts.person,
+      amount: debts.amount,
+      date: debts.date,
+      dueDate: debts.dueDate,
+      note: debts.note,
+      paid: paidExpr,
+    })
+    .from(debts)
+    .leftJoin(debtPayments, eq(debtPayments.debtId, debts.id))
+    .groupBy(debts.id)
+}
+
+const withRemaining = <T extends { amount: number; paid: number }>(d: T) => ({
+  ...d,
+  remaining: Math.max(d.amount - d.paid, 0),
+  settled: d.paid >= d.amount,
+})
+
+/** Semua utang & piutang; yang belum lunas dengan jatuh tempo terdekat di atas. */
+export async function getDebts(userId: string) {
+  const rows = await debtSelect()
+    .where(eq(debts.userId, userId))
+    .orderBy(sql`${debts.dueDate} asc nulls last`, desc(debts.date))
+  return rows.map(withRemaining)
+}
+
+export type DebtRow = Awaited<ReturnType<typeof getDebts>>[number]
+
+export async function getDebt(userId: string, id: string) {
+  const [row] = await debtSelect().where(
+    and(eq(debts.userId, userId), eq(debts.id, id))
+  )
+  if (!row) return null
+
+  const payments = await db
+    .select()
+    .from(debtPayments)
+    .where(eq(debtPayments.debtId, id))
+    .orderBy(desc(debtPayments.date), desc(debtPayments.createdAt))
+
+  return { ...withRemaining(row), payments }
+}
 
 /* ------------------------------------------------------------------ */
 /* Target tabungan                                                     */

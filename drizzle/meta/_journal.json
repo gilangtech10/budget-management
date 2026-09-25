@@ -15,6 +15,41 @@
       "when": 1790229932293,
       "tag": "0001_puzzling_toad_men",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790338471583,
+      "tag": "0002_basic_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790339730769,
+      "tag": "0003_drop_password_resets",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790339791158,
+      "tag": "0004_add_username",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1790339809996,
+      "tag": "0005_username_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790340399716,
+      "tag": "0006_debts",
+      "breakpoints": true
     }
   ]
 }

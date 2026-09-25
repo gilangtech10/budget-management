@@ -31,13 +31,7 @@ export function WalletManager({
   openNew?: boolean
 }) {
   const [open, setOpen] = useState(openNew)
-  const [editing, setEditing] = useState<WalletWithBalance | null>(null)
   const total = wallets.reduce((a, w) => a + w.balance, 0)
-
-  function openDrawer(wallet: WalletWithBalance | null) {
-    setEditing(wallet)
-    setOpen(true)
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,12 +43,12 @@ export function WalletManager({
         />
       </CashCard>
 
-      <Section title="Dompet saya" footer="Ketuk dompet untuk mengubah atau menghapus.">
+      <Section title="Dompet saya" footer="Ketuk dompet untuk melihat mutasi, mengubah, atau menyesuaikan saldo.">
         <List>
           {wallets.map((w) => (
             <ListItem
               key={w.id}
-              onClick={() => openDrawer(w)}
+              href={`/dompet/${w.id}`}
               leading={<WalletAvatar name={w.name} logo={w.logo} />}
               chevron
             >
@@ -73,34 +67,28 @@ export function WalletManager({
         </List>
       </Section>
 
-      <Button variant="outline" size="lg" onClick={() => openDrawer(null)}>
+      <Button variant="outline" size="lg" onClick={() => setOpen(true)}>
         + Tambah Dompet
       </Button>
 
-      <FormDrawer
-        open={open}
-        onOpenChange={setOpen}
-        title={editing ? "Edit Dompet" : "Dompet Baru"}
-      >
-        <WalletForm
-          key={editing?.id ?? "new"}
-          wallet={editing}
-          canDelete={wallets.length > 1}
-          onDone={() => setOpen(false)}
-        />
+      <FormDrawer open={open} onOpenChange={setOpen} title="Dompet Baru">
+        <WalletForm wallet={null} canDelete={false} onDone={() => setOpen(false)} />
       </FormDrawer>
     </div>
   )
 }
 
-function WalletForm({
+export function WalletForm({
   wallet,
   canDelete,
   onDone,
+  onDeleted,
 }: {
   wallet: WalletWithBalance | null
   canDelete: boolean
   onDone: () => void
+  /** Dipanggil setelah dompet dihapus, mis. untuk kembali ke daftar. */
+  onDeleted?: () => void
 }) {
   const action = saveWallet.bind(null, wallet?.id ?? null)
   const { state, pending, onSubmit } = useFormAction(action, { onSuccess: onDone })
@@ -182,7 +170,7 @@ function WalletForm({
             title={`Hapus dompet ${wallet.name}?`}
             description="Semua transaksi yang terkait dengan dompet ini juga akan ikut terhapus. Tindakan ini tidak bisa dibatalkan."
             onDelete={() => deleteWallet(wallet.id)}
-            onDone={onDone}
+            onDone={onDeleted ?? onDone}
             label="Hapus Dompet"
           />
         )}

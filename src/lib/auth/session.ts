@@ -4,10 +4,11 @@ import { createHash, randomBytes } from "node:crypto"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { cache } from "react"
-import { and, eq, gt } from "drizzle-orm"
+import { and, eq, gt, ne } from "drizzle-orm"
 
 import { db } from "@/db"
 import { sessions, users } from "@/db/schema"
+import { syncRecurring } from "@/server/recurring"
 
 export const SESSION_COOKIE = "session"
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 hari
@@ -41,6 +42,20 @@ export async function deleteSession() {
   cookieStore.delete(SESSION_COOKIE)
 }
 
+/** Keluarkan user dari semua perangkat lain, mis. setelah ganti password. */
+export async function deleteOtherSessions(userId: string) {
+  const cookieStore = await cookies()
+  const token = cookieStore.get(SESSION_COOKIE)?.value
+  await db
+    .delete(sessions)
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        token ? ne(sessions.id, hashToken(token)) : undefined
+      )
+    )
+}
+
 /** User yang sedang login, atau null. Di-cache per request. */
 export const getCurrentUser = cache(async () => {
   const cookieStore = await cookies()
@@ -48,7 +63,7 @@ export const getCurrentUser = cache(async () => {
   if (!token) return null
 
   const [row] = await db
-    .select({ id: users.id, name: users.name, email: users.email })
+    .select({ id: users.id, name: users.name, username: users.username })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(
@@ -59,9 +74,13 @@ export const getCurrentUser = cache(async () => {
   return row ?? null
 })
 
-/** Wajib login; redirect ke /login bila belum. */
+/**
+ * Wajib login; redirect ke /login bila belum. Sekalian membuat transaksi
+ * berulang yang jatuh tempo, agar data yang dibaca sesudahnya sudah lengkap.
+ */
 export async function requireUser() {
   const user = await getCurrentUser()
   if (!user) redirect("/login")
+  await syncRecurring(user.id)
   return user
 }

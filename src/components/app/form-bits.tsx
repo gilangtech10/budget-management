@@ -67,3 +67,23 @@ export function SubmitButton({
     </Button>
   )
 }
+
+/** Toggle iOS berbasis checkbox asli, jadi ikut terkirim di FormData ("on"). */
+export function Switch({
+  className,
+  ...props
+}: Omit<React.ComponentProps<"input">, "type">) {
+  return (
+    <input
+      type="checkbox"
+      role="switch"
+      className={cn(
+        "relative h-[1.9375rem] w-[3.1875rem] shrink-0 cursor-pointer appearance-none rounded-full bg-fill transition-colors duration-200 checked:bg-ios-green",
+        "before:absolute before:top-0.5 before:left-0.5 before:size-[1.6875rem] before:rounded-full before:bg-white before:shadow-[0_3px_8px_rgb(0_0_0/0.15)] before:transition-transform before:duration-200 checked:before:translate-x-5",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        className
+      )}
+      {...props}
+    />
+  )
+}

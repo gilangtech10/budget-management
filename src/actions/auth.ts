@@ -8,17 +8,21 @@ import { z } from "zod"
 import { db } from "@/db"
 import { DEFAULT_CATEGORIES } from "@/db/defaults"
 import { categories, users, wallets } from "@/db/schema"
-import { validationError, type ActionState } from "@/lib/action-state"
+import {
+  usernameSchema,
+  validationError,
+  type ActionState,
+} from "@/lib/action-state"
 import { createSession, deleteSession } from "@/lib/auth/session"
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(60),
-  email: z.email("Email tidak valid").trim().toLowerCase(),
+  username: usernameSchema,
   password: z.string().min(8, "Password minimal 8 karakter").max(72),
 })
 
 const loginSchema = z.object({
-  email: z.email("Email tidak valid").trim().toLowerCase(),
+  username: z.string().trim().toLowerCase().min(1, "Username wajib diisi"),
   password: z.string().min(1, "Password wajib diisi"),
 })
 
@@ -28,14 +32,14 @@ export async function register(
 ): Promise<ActionState> {
   const parsed = registerSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return validationError(parsed.error)
-  const { name, email, password } = parsed.data
+  const { name, username, password } = parsed.data
 
   const existing = await db.query.users.findFirst({
-    where: eq(users.email, email),
+    where: eq(users.username, username),
     columns: { id: true },
   })
   if (existing) {
-    return { fieldErrors: { email: ["Email sudah terdaftar"] } }
+    return { fieldErrors: { username: ["Username sudah dipakai"] } }
   }
 
   const passwordHash = await bcrypt.hash(password, 10)
@@ -43,7 +47,7 @@ export async function register(
   const userId = await db.transaction(async (tx) => {
     const [user] = await tx
       .insert(users)
-      .values({ name, email, passwordHash })
+      .values({ name, username, passwordHash })
       .returning({ id: users.id })
 
     await tx
@@ -66,15 +70,15 @@ export async function login(
 ): Promise<ActionState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return validationError(parsed.error)
-  const { email, password } = parsed.data
+  const { username, password } = parsed.data
 
   const user = await db.query.users.findFirst({
-    where: eq(users.email, email),
+    where: eq(users.username, username),
     columns: { id: true, passwordHash: true },
   })
 
   const valid = user && (await bcrypt.compare(password, user.passwordHash))
-  if (!valid) return { error: "Email atau password salah" }
+  if (!valid) return { error: "Username atau password salah" }
 
   await createSession(user.id)
   redirect("/")
@@ -84,3 +88,4 @@ export async function logout() {
   await deleteSession()
   redirect("/login")
 }
+
