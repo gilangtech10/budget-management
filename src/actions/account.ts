@@ -18,6 +18,7 @@ import {
   deleteSession,
   requireUser,
 } from "@/lib/auth/session"
+import { DEMO_MODE } from "@/lib/demo"
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(60),
@@ -97,6 +98,7 @@ export async function deleteAccount(
   formData: FormData
 ): Promise<ActionState> {
   const user = await requireUser()
+  if (DEMO_MODE) return { error: "Akun demo tidak bisa dihapus" }
   const parsed = deleteSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return validationError(parsed.error)
 

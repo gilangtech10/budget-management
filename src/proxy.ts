@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { DEMO_MODE } from "@/lib/demo"
+
 const PUBLIC_PATHS = ["/login", "/register"]
 
 // Pemeriksaan optimistis: hanya cek keberadaan cookie. Validasi session yang
@@ -9,7 +11,7 @@ export function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p))
   const hasSession = request.cookies.has("session")
 
-  if (!isPublic && !hasSession) {
+  if (!DEMO_MODE && !isPublic && !hasSession) {
     return NextResponse.redirect(new URL("/login", request.url))
   }
 

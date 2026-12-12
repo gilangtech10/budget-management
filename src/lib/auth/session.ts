@@ -4,10 +4,11 @@ import { createHash, randomBytes } from "node:crypto"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { cache } from "react"
-import { and, eq, gt, ne } from "drizzle-orm"
+import { and, asc, eq, gt, ne } from "drizzle-orm"
 
 import { db } from "@/db"
 import { sessions, users } from "@/db/schema"
+import { DEMO_MODE } from "@/lib/demo"
 import { syncRecurring } from "@/server/recurring"
 
 export const SESSION_COOKIE = "session"
@@ -59,6 +60,17 @@ export async function deleteOtherSessions(userId: string) {
 /** User yang sedang login, atau null. Di-cache per request. */
 export const getCurrentUser = cache(async () => {
   const cookieStore = await cookies()
+
+  // Mode demo: semua pengunjung otomatis masuk sebagai akun demo (user pertama).
+  if (DEMO_MODE) {
+    const [demo] = await db
+      .select({ id: users.id, name: users.name, username: users.username })
+      .from(users)
+      .orderBy(asc(users.createdAt))
+      .limit(1)
+    return demo ?? null
+  }
+
   const token = cookieStore.get(SESSION_COOKIE)?.value
   if (!token) return null
 

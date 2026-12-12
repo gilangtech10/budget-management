@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  // Database mode demo (src/db/demo.ts) membaca file wasm & migrasi saat runtime.
+  serverExternalPackages: ["@electric-sql/pglite"],
+  outputFileTracingIncludes: {
+    "/*": ["drizzle/**/*", "node_modules/@electric-sql/pglite/dist/*.{wasm,data}"],
+  },
   allowedDevOrigins: tailscaleHosts,
   // Server Actions memeriksa Origin vs Host; izinkan host Tailscale hanya saat dev
   // (misalnya di belakang `tailscale serve` yang meneruskan ke localhost).

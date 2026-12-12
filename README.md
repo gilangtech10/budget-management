@@ -36,6 +36,16 @@ npm run dev                 # buka http://localhost:3000
 Untuk mencoba di HP, jalankan `npm run dev -- -H 0.0.0.0` lalu buka `http://<IP-laptop>:3000`
 dari HP yang terhubung ke Wi-Fi yang sama.
 
+## Deploy demo ke Vercel (tanpa database)
+
+Import repo ini di Vercel lalu isi satu environment variable: `DEMO_MODE=true`.
+
+Dalam mode demo, aplikasi memakai PostgreSQL di memori ([PGlite](https://pglite.dev)) yang otomatis berisi data dummy,
+dan pengunjung langsung masuk sebagai akun demo tanpa login. Perubahan data bersifat sementara: hilang saat
+server Vercel dimulai ulang, dan bisa berbeda antar-instance. Jangan dipakai untuk data asli.
+
+Untuk pemakaian sungguhan, hapus `DEMO_MODE` dan isi `DATABASE_URL` dengan PostgreSQL online.
+
 ## Script
 
 | Script | Keterangan |
