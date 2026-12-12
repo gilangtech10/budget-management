@@ -27,6 +27,19 @@ const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.leng
 const between = (min: number, max: number) =>
   Math.round((min + random() * (max - min)) / 1000) * 1000
 
+/**
+ * ID tetap per jenis data. Di Vercel tiap instance punya database demo sendiri;
+ * ID yang sama membuat tautan & form tetap cocok di instance mana pun.
+ */
+const ID_KINDS = [
+  "category", "wallet", "recurring", "transaction", "budget",
+  "goal", "goalEntry", "debt", "debtPayment",
+] as const
+function demoId(kind: (typeof ID_KINDS)[number], n: number) {
+  const group = String(ID_KINDS.indexOf(kind) + 1).padStart(4, "0")
+  return `00000000-${group}-4000-8000-${String(n + 1).padStart(12, "0")}`
+}
+
 type WalletKey = "cash" | "bca" | "gopay" | "savings"
 const WALLETS: Record<WalletKey, Omit<typeof s.wallets.$inferInsert, "userId">> = {
   bca: { name: "BCA", type: "bank", initialBalance: 6_500_000, color: "#3b82f6" },
@@ -126,7 +139,7 @@ export async function seedDemo(
 
     const categoryRows = await tx
       .insert(s.categories)
-      .values(DEFAULT_CATEGORIES.map((c, i) => ({ ...c, userId, createdAt: createdAt(i) })))
+      .values(DEFAULT_CATEGORIES.map((c, i) => ({ ...c, id: demoId("category", i), userId, createdAt: createdAt(i) })))
       .returning()
     const categoryId = (name: string, type: s.CategoryType) => {
       const row = categoryRows.find((c) => c.name === name && c.type === type)
@@ -138,7 +151,7 @@ export async function seedDemo(
     for (const [i, key] of (Object.keys(WALLETS) as WalletKey[]).entries()) {
       const [row] = await tx
         .insert(s.wallets)
-        .values({ ...WALLETS[key], userId, createdAt: createdAt(i) })
+        .values({ ...WALLETS[key], id: demoId("wallet", i), userId, createdAt: createdAt(i) })
         .returning({ id: s.wallets.id })
       walletId[key] = row.id
     }
@@ -156,7 +169,7 @@ export async function seedDemo(
 
     const rows: (typeof s.transactions.$inferInsert)[] = []
 
-    for (const rule of RECURRING) {
+    for (const [i, rule] of RECURRING.entries()) {
       const startDate = `${firstMonth}-${String(rule.day).padStart(2, "0")}`
       const dates: string[] = []
       let next = startDate
@@ -166,7 +179,7 @@ export async function seedDemo(
       }
       const [{ id: recurringId }] = await tx
         .insert(s.recurringTransactions)
-        .values({ ...toRow(rule), frequency: "monthly", startDate, nextDate: next })
+        .values({ ...toRow(rule), id: demoId("recurring", i), frequency: "monthly", startDate, nextDate: next })
         .returning({ id: s.recurringTransactions.id })
       rows.push(...dates.map((date) => ({ ...toRow(rule), date, recurringId })))
     }
@@ -184,14 +197,14 @@ export async function seedDemo(
     rows.sort((a, b) => a.date.localeCompare(b.date))
     await tx
       .insert(s.transactions)
-      .values(rows.map((r, i) => ({ ...r, createdAt: createdAt(i) })))
+      .values(rows.map((r, i) => ({ ...r, id: demoId("transaction", i), createdAt: createdAt(i) })))
 
     await tx.insert(s.budgets).values([
-      { userId, categoryId: null, amount: 5_500_000 },
-      { userId, categoryId: categoryId("Makanan & Minuman", "expense"), amount: 1_500_000 },
-      { userId, categoryId: categoryId("Transportasi", "expense"), amount: 400_000 },
-      { userId, categoryId: categoryId("Belanja", "expense"), amount: 700_000 },
-      { userId, categoryId: categoryId("Hiburan", "expense"), amount: 400_000, rollover: true },
+      { id: demoId("budget", 0), userId, categoryId: null, amount: 5_500_000 },
+      { id: demoId("budget", 1), userId, categoryId: categoryId("Makanan & Minuman", "expense"), amount: 1_500_000 },
+      { id: demoId("budget", 2), userId, categoryId: categoryId("Transportasi", "expense"), amount: 400_000 },
+      { id: demoId("budget", 3), userId, categoryId: categoryId("Belanja", "expense"), amount: 700_000 },
+      { id: demoId("budget", 4), userId, categoryId: categoryId("Hiburan", "expense"), amount: 400_000, rollover: true },
     ])
 
     const goals = [
@@ -201,11 +214,11 @@ export async function seedDemo(
     for (const [i, { monthly, ...goal }] of goals.entries()) {
       const [{ id: goalId }] = await tx
         .insert(s.goals)
-        .values({ ...goal, userId, createdAt: createdAt(i) })
+        .values({ ...goal, id: demoId("goal", i), userId, createdAt: createdAt(i) })
         .returning({ id: s.goals.id })
       const entries = Array.from({ length: MONTHS }, (_, n) => `${shiftMonth(firstMonth, n)}-02`)
         .filter((date) => date <= today)
-        .map((date) => ({ goalId, amount: monthly, date, note: "Setoran bulanan" }))
+        .map((date, n) => ({ id: demoId("goalEntry", i * MONTHS + n), goalId, amount: monthly, date, note: "Setoran bulanan" }))
       await tx.insert(s.goalEntries).values(entries)
     }
 
@@ -216,11 +229,11 @@ export async function seedDemo(
     for (const [i, { paid, ...debt }] of debts.entries()) {
       const [{ id: debtId }] = await tx
         .insert(s.debts)
-        .values({ ...debt, userId, createdAt: createdAt(i) })
+        .values({ ...debt, id: demoId("debt", i), userId, createdAt: createdAt(i) })
         .returning({ id: s.debts.id })
       await tx
         .insert(s.debtPayments)
-        .values({ debtId, amount: paid, date: addDays(today, -7), note: "Cicilan pertama" })
+        .values({ id: demoId("debtPayment", i), debtId, amount: paid, date: addDays(today, -7), note: "Cicilan pertama" })
     }
 
     return rows.length
