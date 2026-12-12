@@ -46,6 +46,7 @@ dari HP yang terhubung ke Wi-Fi yang sama.
 | `npm run db:create` | Membuat database dari `DATABASE_URL` bila belum ada |
 | `npm run db:generate` | Membuat file migrasi baru setelah mengubah `src/db/schema.ts` |
 | `npm run db:migrate` | Menjalankan migrasi |
+| `npm run db:seed` | Membuat/me-reset akun demo (`demo` / `demo1234`) berisi data dummy 6 bulan |
 | `npm run db:studio` | Membuka Drizzle Studio untuk melihat data |
 
 ## Struktur
