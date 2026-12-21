@@ -1,4 +1,3 @@
-import { Wallet } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const SIZES = {
@@ -10,19 +9,15 @@ const SIZES = {
 export const GRAPHITE =
   "bg-[linear-gradient(160deg,#3a3a3c_0%,#111112_55%,#000_100%)] text-white shadow-[0_4px_12px_-4px_rgb(0_0_0/0.4)] dark:shadow-none dark:ring-[0.5px] dark:ring-white/20 dark:ring-inset"
 
-/** Tanda aplikasi: squircle grafit dengan ikon dompet, seperti logo di kartu Apple Cash. */
+/** Tanda aplikasi: logo Dompetku, sama dengan ikon tab dan ikon PWA. */
 export function AppMark({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-[0.55rem]",
-        GRAPHITE,
-        className
-      )}
-    >
-      <Wallet className="size-[1.125rem]" strokeWidth={2} />
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/icon.svg"
+      alt=""
+      className={cn("size-8 shrink-0 rounded-[0.45rem] ring-[0.5px] ring-black/10", className)}
+    />
   )
 }
 
